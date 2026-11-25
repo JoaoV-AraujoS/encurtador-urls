@@ -9,35 +9,7 @@ A aplicação não possui contas, login ou isolamento por proprietário. As rota
 gestão são abertas para desenvolvimento local, e o Compose publica as portas
 apenas em `127.0.0.1`.
 
-## 🚀 Execução recomendada com Docker Compose
-
-1️⃣  Abra um terminal na raiz do projeto (`encurtador-urls`).  
-2️⃣  Copie o exemplo de variáveis de ambiente:  
-
-```bash
-cp .env.example .env
-```  
-
-+3️⃣  **Suba tudo em modo detached** (em background) com Docker Compose:  
-
-```bash
-docker compose up --build -d
-```  
-
-+4️⃣  Verifique os containers:  
-
-```bash
-docker compose ps -a
-```  
-
-+5️⃣  Quando precisar parar tudo:  
-
-```bash
-docker compose down
-```  
-
-> **Dica:** use `docker compose logs -f` para acompanhar a inicialização, especialmente a linha `GET /health/ready` que indica que a API já está pronta.
-
+## Execução recomendada com Docker Compose
 
 Requisitos: Docker com Compose v2. Python 3.12 ou superior é necessário apenas
 para executar testes, smoke test ou o servidor fora do contêiner.
