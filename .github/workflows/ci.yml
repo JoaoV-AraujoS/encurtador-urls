@@ -43,8 +43,16 @@ jobs:
             echo "Waiting for postgres..."; sleep 1
           done
 
-      - name: Apply Alembic migrations
+      - name: Set DATABASE_URL env var for Alembic
+        env:
+          POSTGRES_USER: shortener
+          POSTGRES_PASSWORD: local_dev_change_me
+          POSTGRES_DB: shortener_test
+          DATABASE_URL: >-
+            postgresql+psycopg://shortener:local_dev_change_me@localhost:5432/shortener_test
         run: |
+          echo "DATABASE_URL=$DATABASE_URL"
+          pg_isready -h localhost -p 5432 -U shortener
           alembic upgrade head
 
       - name: Run test suite
