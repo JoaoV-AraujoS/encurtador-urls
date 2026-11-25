@@ -1,9 +1,10 @@
 import logging
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -125,7 +126,11 @@ def readiness(session: SessionDependency):
 
 
 @public.get("/", include_in_schema=False)
-def root():
+def root(request: Request):
+    accept = request.headers.get("accept", "")
+    index_file = Path(__file__).resolve().parent / "static" / "index.html"
+    if index_file.is_file() and ("text/html" in accept or "*/*" in accept or not accept):
+        return FileResponse(index_file)
     return Response(
         content='{"service":"encurtador-urls","stage":"local-sem-autenticacao","docs":"/docs"}',
         media_type="application/json",

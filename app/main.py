@@ -1,10 +1,12 @@
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 from time import perf_counter
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
@@ -28,6 +30,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine.dispose()
 
     application = FastAPI(
+        title="Encurtador de URLs — backend local",
+        version="0.1.0",
+        description=(
+            "Etapa local sem autenticação. Criação, redirecionamento, eventos e estatísticas. "
+            "Não publicar esta versão na internet."
+        ),
+        lifespan=lifespan,
+    )
+    # CORS middleware – permissivo para desenvolvimento local
+    from fastapi.middleware.cors import CORSMiddleware
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],  # ajuste em produção
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
         title="Encurtador de URLs — backend local",
         version="0.1.0",
         description=(
@@ -88,4 +107,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(health)
     application.include_router(links)
     application.include_router(public)
+
+    static_dir = Path(__file__).resolve().parent / "static"
+    if static_dir.is_dir():
+        application.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
     return application
