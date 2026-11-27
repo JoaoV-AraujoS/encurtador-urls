@@ -37,49 +37,24 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
-      # -------------------------------------------------
-      # WAIT + EXPORT ENV (single step, no duplicate runs)
-      # -------------------------------------------------
+      # Wait for PostgreSQL and expose DB URLs
       - name: Wait for PostgreSQL and export DB URLs
         run: |
-          # Wait until the service reports ready
           until pg_isready -h localhost -p 5432 -U shortener; do
-            echo "Waiting for postgres..."; sleep 1
+            echo "Waiting for postgres…"; sleep 1
           done
-          # Export URLs used by the app and by the test suite (use 127.0.0.1 to avoid IPv6 issues)
+          # Use 127.0.0.1 to evitar issues de IPv6
           echo "DATABASE_URL=postgresql+psycopg://shortener:local_dev_change_me@127.0.0.1:5432/shortener_test" >> $GITHUB_ENV
           echo "TEST_DATABASE_URL=postgresql+psycopg://shortener:local_dev_change_me@127.0.0.1:5432/shortener_test" >> $GITHUB_ENV
-        run: |
-          # Wait until the service reports ready
-          until pg_isready -h localhost -p 5432 -U shortener; do
-            echo "Waiting for postgres..."; sleep 1
-          done
-          # Export URLs used by the app and by the test suite
-          echo "DATABASE_URL=postgresql+psycopg://shortener:local_dev_change_me@localhost:5432/shortener_test" >> $GITHUB_ENV
-          echo "TEST_DATABASE_URL=postgresql+psycopg://shortener:local_dev_change_me@localhost:5432/shortener_test" >> $GITHUB_ENV
 
-      - name: Verify DB connectivity
-  run: |
-    python - <<'PY'
-    import os, sys
-    from sqlalchemy import create_engine
-    url = os.getenv("TEST_DATABASE_URL")
-    try:
-        engine = create_engine(url)
-        with engine.connect() as conn:
-            conn.execute("SELECT 1")
-        print("DB connection OK")
-    except Exception as e:
-        print("DB connection failed:", e)
-        sys.exit(1)
-    PY
+      # Apply migrations (creates tables)
+      - name: Apply Alembic migrations
         run: |
-          echo "Running migrations with DATABASE_URL=$DATABASE_URL"
+          echo "Running migrations…"
           alembic upgrade head
 
+      # Run the test suite
       - name: Run test suite
         env:
-          # Explicitly pass the test DB URL to pytest (optional, but clear)
           TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
-        run: |
-          pytest -q
+        run: pytest -q
