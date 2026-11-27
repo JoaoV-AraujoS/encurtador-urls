@@ -9,6 +9,70 @@ A aplicação não possui contas, login ou isolamento por proprietário. As rota
 gestão são abertas para desenvolvimento local, e o Compose publica as portas
 apenas em `127.0.0.1`.
 
+## Implantação no AWS Academy Learner Lab
+
+O Terraform em [terraform/](terraform/) cria uma VPC, uma sub-rede pública e uma
+EC2 Amazon Linux 2023. O Terraform empacota o código local e envia o pacote para
+um bucket S3 privado. A instância baixa o pacote, instala Docker Compose e
+executa o PostgreSQL, as migrações e a API. O Nginx publica a
+interface e a API na porta 80. O banco fica acessível apenas na própria instância.
+O padrão é `t3.small` em `us-east-1`. Confirme os tipos de instância e as regiões
+habilitados no seu laboratório. A EC2 usa o perfil IAM existente
+`LabInstanceProfile` para baixar o pacote. Se o laboratório oferecer um perfil
+compatível com outro nome, ajuste `instance_profile`.
+
+1. Inicie o Learner Lab. Em **AWS Details → AWS CLI**, copie as credenciais
+   temporárias para `%USERPROFILE%\.aws\credentials` no Windows ou
+   `~/.aws/credentials` em Linux e macOS. No arquivo, use a seção
+   `[academy]` e mantenha os três campos `aws_access_key_id`,
+   `aws_secret_access_key` e `aws_session_token`.
+2. Na raiz do projeto, execute os comandos abaixo no PowerShell. Edite
+   `terraform/terraform.tfvars` antes de prosseguir. Em `http_cidrs` informe
+   o IPv4 público autorizado seguido de `/32`, ou os CIDRs da turma.
+
+```powershell
+$env:AWS_PROFILE = "academy"
+Copy-Item terraform/terraform.tfvars.example terraform/terraform.tfvars
+```
+
+3. Inicialize e revise o plano antes de aplicar. Se o AWS CLI estiver instalado,
+   `aws sts get-caller-identity` permite conferir a identidade usada.
+
+```powershell
+terraform -chdir=terraform init
+terraform -chdir=terraform validate
+terraform -chdir=terraform plan -out=academy.tfplan
+terraform -chdir=terraform apply academy.tfplan
+```
+
+4. O primeiro boot pode levar alguns minutos. A partir de um IP autorizado,
+   verifique a prontidão e rode o smoke test existente.
+
+```powershell
+$url = terraform -chdir=terraform output -raw app_url
+Invoke-RestMethod "$url/health/ready"
+python scripts/smoke_test.py --base-url $url
+```
+
+Se a aplicação não subir, use o ID do output `instance_id` para consultar
+**Get system log** no console EC2. Se tiver configurado `ssh_key_name` e
+`ssh_cidr`, conecte como `ec2-user` e consulte
+`sudo tail -n 100 /var/log/cloud-init-output.log` e
+`sudo journalctl -u encurtador -b`.
+
+O estado do Terraform fica na máquina que executou o deploy. Guarde-o para
+gerenciar os mesmos recursos e renove as credenciais ao expirar a sessão.
+O IP público pode mudar após parar e iniciar a EC2. Nesse caso, execute
+`terraform -chdir=terraform apply -refresh-only` e consulte novamente
+`app_url`. A API atualiza a URL base na inicialização, mas links já
+distribuídos com o IP antigo deixam de funcionar.
+
+O PostgreSQL persiste no disco da instância entre reinícios. Antes de mudar
+o código ou qualquer parâmetro que resulte na substituição da EC2, faça
+backup se precisar dos dados. Ao terminar o laboratório, execute
+`terraform -chdir=terraform destroy` com as credenciais válidas. A destruição
+remove o disco da instância e os dados do banco.
+
 ## Execução recomendada com Docker Compose
 
 Requisitos: Docker com Compose v2. Python 3.12 ou superior é necessário apenas

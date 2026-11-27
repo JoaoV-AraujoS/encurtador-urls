@@ -1,0 +1,9 @@
+aws_region = "us-east-1"
+http_cidrs = ["203.0.113.10/32"]
+
+# Substitua o CIDR de exemplo pelo IPv4 público autorizado.
+# instance_profile = "LabInstanceProfile"
+
+# Opcional: SSH a partir de um IP autorizado.
+# ssh_key_name = "vockey"
+# ssh_cidr     = "203.0.113.10/32"

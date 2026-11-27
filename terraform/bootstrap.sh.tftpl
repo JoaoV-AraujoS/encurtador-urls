@@ -1,0 +1,89 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+
+dnf install -y docker nginx openssl unzip awscli-2
+systemctl enable --now docker
+
+plugin_dir=/usr/local/lib/docker/cli-plugins
+install -d -m 0755 "$plugin_dir"
+compose_release=https://github.com/docker/compose/releases/download/v2.39.4
+cd "$plugin_dir"
+curl -fsSLO --retry 5 "$compose_release/docker-compose-linux-x86_64"
+curl -fsSLO --retry 5 "$compose_release/docker-compose-linux-x86_64.sha256"
+sha256sum --check docker-compose-linux-x86_64.sha256
+install -m 0755 docker-compose-linux-x86_64 docker-compose
+rm docker-compose-linux-x86_64 docker-compose-linux-x86_64.sha256
+
+install -d -m 0700 /opt/encurtador
+cd /opt/encurtador
+artifact=$(mktemp)
+trap 'rm -f "$artifact"' EXIT
+aws s3 cp --region '${aws_region}' '${artifact_uri}' "$artifact"
+echo "${artifact_sha256}  $artifact" | sha256sum --check
+unzip -q "$artifact"
+
+if [ ! -f .env ]; then
+  printf 'POSTGRES_DB=shortener\nPOSTGRES_USER=shortener\nPOSTGRES_PASSWORD=%s\n' \
+    "$(openssl rand -hex 32)" > .env
+fi
+
+cat > /usr/local/bin/encurtador-start <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+metadata=http://169.254.169.254/latest
+token=$(curl -fsS --retry 5 --max-time 5 -X PUT "$metadata/api/token" \
+  -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
+public_ip=$(curl -fsS --retry 5 --max-time 5 "$metadata/meta-data/public-ipv4" \
+  -H "X-aws-ec2-metadata-token: $token")
+export BASE_URL="http://$public_ip"
+docker compose up -d --no-build --wait --wait-timeout 180
+SCRIPT
+chmod 0700 /usr/local/bin/encurtador-start
+
+cat > /etc/systemd/system/encurtador.service <<'UNIT'
+[Unit]
+Description=Encurtador de URLs
+Requires=docker.service
+Wants=network-online.target
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=240
+RemainAfterExit=yes
+WorkingDirectory=/opt/encurtador
+ExecStart=/usr/local/bin/encurtador-start
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+cat > /etc/nginx/nginx.conf <<'NGINX'
+user nginx;
+error_log /var/log/nginx/error.log;
+pid /run/nginx.pid;
+
+events {}
+
+http {
+    include /etc/nginx/mime.types;
+    access_log /var/log/nginx/access.log;
+
+    server {
+        listen 80 default_server;
+
+        location / {
+            proxy_pass http://127.0.0.1:8000;
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+    }
+}
+NGINX
+
+docker compose build api
+nginx -t
+systemctl daemon-reload
+systemctl enable --now encurtador.service nginx.service
