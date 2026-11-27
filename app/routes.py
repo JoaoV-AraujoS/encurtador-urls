@@ -80,6 +80,8 @@ def get_link(code: str, request: Request, session: SessionDependency):
 def deactivate_link(code: str, request: Request, session: SessionDependency):
     link = find_link(session, code, lock=True)
     link.active = False
+    session.flush()
+    session.refresh(link)
     session.commit()
     logger.info("link_deactivated")
     return serialize_link(
