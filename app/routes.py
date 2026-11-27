@@ -2,8 +2,10 @@ import logging
 from datetime import date, datetime, timedelta
 from typing import Annotated
 
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -80,6 +82,8 @@ def get_link(code: str, request: Request, session: SessionDependency):
 def deactivate_link(code: str, request: Request, session: SessionDependency):
     link = find_link(session, code, lock=True)
     link.active = False
+    session.flush()
+    session.refresh(link)
     session.commit()
     logger.info("link_deactivated")
     return serialize_link(
@@ -126,6 +130,9 @@ def readiness(session: SessionDependency):
 
 @public.get("/", include_in_schema=False)
 def root():
+    index_path = Path(__file__).resolve().parent / "static" / "index.html"
+    if index_path.is_file():
+        return FileResponse(index_path)
     return Response(
         content='{"service":"encurtador-urls","stage":"local-sem-autenticacao","docs":"/docs"}',
         media_type="application/json",

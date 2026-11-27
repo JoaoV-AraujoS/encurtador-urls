@@ -88,4 +88,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(health)
     application.include_router(links)
     application.include_router(public)
+
+    from pathlib import Path
+    from fastapi.staticfiles import StaticFiles
+
+    static_dir = Path(__file__).resolve().parent / "static"
+    if static_dir.is_dir():
+        application.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
     return application

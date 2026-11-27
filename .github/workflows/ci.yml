@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: shortener
+          POSTGRES_PASSWORD: local_dev_change_me
+          POSTGRES_DB: shortener_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd="pg_isready -U shortener"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      # Wait for PostgreSQL and expose DB URLs
+      - name: Wait for PostgreSQL and export DB URLs
+        run: |
+          until pg_isready -h localhost -p 5432 -U shortener; do
+            echo "Waiting for postgres…"; sleep 1
+          done
+          # Use 127.0.0.1 to evitar issues de IPv6
+          echo "DATABASE_URL=postgresql+psycopg://shortener:local_dev_change_me@127.0.0.1:5432/shortener_test" >> $GITHUB_ENV
+          echo "TEST_DATABASE_URL=postgresql+psycopg://shortener:local_dev_change_me@127.0.0.1:5432/shortener_test" >> $GITHUB_ENV
+
+      # Apply migrations (creates tables)
+      - name: Apply Alembic migrations
+        run: |
+          echo "Running migrations…"
+          alembic upgrade head
+
+      # Run the test suite
+      - name: Run test suite
+        env:
+          TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: pytest -q
